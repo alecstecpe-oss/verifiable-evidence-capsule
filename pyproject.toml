@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "verifiable-evidence-capsule"
-version = "0.1.0"
+version = "0.1.1"
 description = "Offline, tamper-evident evidence capsules with deterministic claim adjudication"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -54,7 +54,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 addopts = "-ra"
 
 [tool.ruff]

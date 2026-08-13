@@ -69,11 +69,11 @@ The reference verifier rejects symbolic links and Windows reparse points before 
 
 There is still a time-of-check/time-of-use window between metadata checks and file reads. Do not verify a capsule in a directory writable by an untrusted concurrent process. Move it to a stable, access-controlled location first.
 
-## Resource use
+## Builder publication and resource use
 
-The v0.1 reference implementation reads each file into memory while hashing it. It has no built-in byte, file-count, depth, or JSON-complexity quotas. Inspect the download size and run under operating-system resource limits when handling hostile input.
+The v0.1.1 reference builder copies and hashes evidence in bounded chunks. It writes into a uniquely named sibling staging directory and renames the directory to the requested capsule path only after all leaves, the manifest, and the root pin are complete. A handled build failure removes that staging directory; it does not promote a partial capsule.
 
-Streaming hashes and explicit resource budgets are candidates for a later format-compatible implementation update.
+The implementation still has no built-in total-byte, file-count, depth, or JSON-complexity quotas. File names and manifest rows necessarily remain in memory, and claim registries are serialized as one JSON value. Inspect the source size and run under operating-system resource limits when handling hostile input.
 
 ## Interpreting results
 

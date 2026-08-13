@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from verifiable_evidence_capsule import build_capsule
+from verifiable_evidence_capsule import build_capsule, core
 
 
 def test_builder_rejects_unsafe_claim_source_before_writing_capsule(
@@ -111,3 +111,47 @@ def test_builder_rejects_symlinked_source_when_supported(tmp_path: Path) -> None
         build_capsule(evidence, capsule)
 
     assert not capsule.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="backslash is not a legal filename on Windows")
+def test_builder_rejects_literal_posix_backslash_before_output(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "a\\b").write_text("literal backslash\n", encoding="utf-8")
+    nested = evidence / "a"
+    nested.mkdir()
+    (nested / "b").write_text("slash path\n", encoding="utf-8")
+    capsule = tmp_path / "capsule"
+
+    with pytest.raises(ValueError, match="UNSAFE_EVIDENCE_PATH"):
+        build_capsule(evidence, capsule)
+
+    assert not capsule.exists()
+
+
+def test_builder_removes_staging_directory_after_copy_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "a.txt").write_text("first\n", encoding="utf-8")
+    (evidence / "b.txt").write_text("second\n", encoding="utf-8")
+    capsule = tmp_path / "capsule"
+    original = core._copy_and_hash
+    calls = 0
+
+    def fail_second_copy(source: Path, target: Path) -> tuple[int, str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise ValueError("INJECTED_COPY_FAILURE")
+        return original(source, target)
+
+    monkeypatch.setattr(core, "_copy_and_hash", fail_second_copy)
+
+    with pytest.raises(ValueError, match="INJECTED_COPY_FAILURE"):
+        build_capsule(evidence, capsule)
+
+    assert not capsule.exists()
+    assert list(tmp_path.glob(".capsule.tmp-*")) == []

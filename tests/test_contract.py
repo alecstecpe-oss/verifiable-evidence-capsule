@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from importlib.metadata import version
 from pathlib import Path
 
-from verifiable_evidence_capsule import build_capsule, verify_capsule
+from verifiable_evidence_capsule import __version__, build_capsule, verify_capsule
+
+
+def test_runtime_and_distribution_versions_match() -> None:
+    assert __version__ == version("verifiable-evidence-capsule")
 
 
 def _load(path: Path) -> object:

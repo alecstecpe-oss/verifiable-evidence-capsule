@@ -5,8 +5,10 @@ import json
 import math
 import os
 import re
+import shutil
 import stat
 import struct
+import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,9 @@ FILE_ROW_KEYS = frozenset({"index", "path", "size", "sha256", "leaf_digest"})
 CLAIM_KEYS = frozenset({"id", "statement", "source", "pointer", "operator", "expected"})
 CLAIM_OPERATORS = frozenset({"eq", "gte", "gt", "lte", "lt"})
 HEX_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+MAX_JSON_INTEGER_DIGITS = 640
+MAX_JSON_INTEGER_MAGNITUDE = 10**MAX_JSON_INTEGER_DIGITS
+COPY_CHUNK_SIZE = 1024 * 1024
 
 
 class DuplicateJsonKey(ValueError):
@@ -74,12 +79,22 @@ def _parse_finite_float(value: str) -> float:
     return parsed
 
 
+def _parse_bounded_int(value: str) -> int:
+    digits = value[1:] if value.startswith("-") else value
+    if len(digits) > MAX_JSON_INTEGER_DIGITS:
+        raise ValueError(
+            f"JSON integer exceeds the VEC v1 limit of {MAX_JSON_INTEGER_DIGITS} decimal digits"
+        )
+    return int(value)
+
+
 def _strict_json_loads(text: str) -> Any:
     return json.loads(
         text,
         object_pairs_hook=_reject_duplicate_keys,
         parse_constant=_reject_non_finite_constant,
         parse_float=_parse_finite_float,
+        parse_int=_parse_bounded_int,
     )
 
 
@@ -141,7 +156,7 @@ def _scan_regular_files(root: Path) -> set[str]:
             if stat.S_ISDIR(metadata.st_mode):
                 pending.append((path, relative))
             elif stat.S_ISREG(metadata.st_mode):
-                files.add(relative.replace("\\", "/"))
+                files.add(relative)
             else:
                 raise VerificationError(
                     "UNSUPPORTED_FILE_TYPE",
@@ -155,7 +170,27 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _validate_json_integer_domain(value: Any) -> None:
+    if isinstance(value, bool) or value is None or isinstance(value, (str, float)):
+        return
+    if isinstance(value, int):
+        if not -MAX_JSON_INTEGER_MAGNITUDE < value < MAX_JSON_INTEGER_MAGNITUDE:
+            raise ValueError(
+                f"JSON integer exceeds the VEC v1 limit of {MAX_JSON_INTEGER_DIGITS} decimal digits"
+            )
+        return
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            _validate_json_integer_domain(key)
+            _validate_json_integer_domain(item)
+        return
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for item in value:
+            _validate_json_integer_domain(item)
+
+
 def _canonical_json(value: Any) -> bytes:
+    _validate_json_integer_domain(value)
     return json.dumps(
         value,
         allow_nan=False,
@@ -195,7 +230,7 @@ def _absolute_without_resolving(path: str | Path) -> Path:
     return Path(os.path.abspath(os.fspath(path)))
 
 
-def _build_source_entries(evidence: Path) -> list[tuple[str, bytes]]:
+def _build_source_entries(evidence: Path) -> list[tuple[str, Path]]:
     try:
         relative_paths = sorted(_scan_regular_files(evidence))
     except (OSError, VerificationError) as error:
@@ -203,19 +238,30 @@ def _build_source_entries(evidence: Path) -> list[tuple[str, bytes]]:
         raise ValueError(f"{code}: evidence tree is not a regular-file tree") from error
     if not relative_paths:
         raise ValueError("EMPTY_EVIDENCE_SET")
-    entries: list[tuple[str, bytes]] = []
+    entries: list[tuple[str, Path]] = []
     for relative in relative_paths:
         capsule_relative = f"evidence/{relative}"
         try:
             relative_path = _capsule_relative_path(capsule_relative)
         except VerificationError as error:
             raise ValueError(f"UNSAFE_EVIDENCE_PATH: {relative}") from error
-        try:
-            raw = (evidence / Path(*relative.split("/"))).read_bytes()
-        except OSError as error:
-            raise ValueError(f"EVIDENCE_IO_ERROR: {relative}") from error
-        entries.append((relative_path.as_posix(), raw))
+        entries.append((relative_path.as_posix(), evidence / Path(*relative.split("/"))))
     return entries
+
+
+def _copy_and_hash(source: Path, target: Path) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with source.open("rb") as source_stream, target.open("xb") as target_stream:
+            while chunk := source_stream.read(COPY_CHUNK_SIZE):
+                target_stream.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+    except OSError as error:
+        raise ValueError(f"EVIDENCE_IO_ERROR: {source}") from error
+    return size, digest.hexdigest()
 
 
 def _validated_claims(
@@ -279,45 +325,61 @@ def build_capsule(
         raise ValueError("CAPSULE_INSIDE_EVIDENCE_TREE")
     if capsule.exists():
         raise FileExistsError(f"CAPSULE_ALREADY_EXISTS: {capsule}")
-    entries = _build_source_entries(evidence)
-    declared_evidence_paths = {relative for relative, _ in entries}
+    source_entries = _build_source_entries(evidence)
+    declared_evidence_paths = {relative for relative, _ in source_entries}
     claims_registry = _validated_claims(claims, declared_evidence_paths)
+    entries: list[tuple[str, Path | None, bytes | None]] = [
+        (relative, source, None) for relative, source in source_entries
+    ]
     if claims_registry:
-        entries.append(("claims/registry.json", _canonical_json(claims_registry) + b"\n"))
+        entries.append(("claims/registry.json", None, _canonical_json(claims_registry) + b"\n"))
     entries.sort(key=lambda entry: entry[0])
 
-    capsule.mkdir(parents=True)
-    rows: list[dict[str, Any]] = []
-    digests: list[bytes] = []
-    for index, (capsule_relative, raw) in enumerate(entries):
-        content_sha256 = _sha256(raw)
-        digest = _leaf_digest(index, capsule_relative, len(raw), content_sha256)
-        target = capsule / Path(*capsule_relative.split("/"))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(raw)
-        rows.append(
-            {
-                "index": index,
-                "path": capsule_relative,
-                "size": len(raw),
-                "sha256": content_sha256,
-                "leaf_digest": digest.hex(),
-            }
-        )
-        digests.append(digest)
+    capsule.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{capsule.name}.tmp-", dir=capsule.parent))
+    try:
+        rows: list[dict[str, Any]] = []
+        digests: list[bytes] = []
+        for index, (capsule_relative, source, raw) in enumerate(entries):
+            target = staging / Path(*capsule_relative.split("/"))
+            if source is not None:
+                size, content_sha256 = _copy_and_hash(source, target)
+            else:
+                assert raw is not None
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+                size = len(raw)
+                content_sha256 = _sha256(raw)
+            digest = _leaf_digest(index, capsule_relative, size, content_sha256)
+            rows.append(
+                {
+                    "index": index,
+                    "path": capsule_relative,
+                    "size": size,
+                    "sha256": content_sha256,
+                    "leaf_digest": digest.hex(),
+                }
+            )
+            digests.append(digest)
 
-    root = _merkle_root(digests).hex()
-    manifest = {
-        "format": MANIFEST_FORMAT,
-        "version": "1.0",
-        "hash_algorithm": "SHA-256",
-        "tree_algorithm": TREE_ALGORITHM,
-        "root": root,
-        "files": rows,
-        "claims_registry": "claims/registry.json" if claims_registry else None,
-    }
-    (capsule / "manifest.json").write_bytes(_canonical_json(manifest) + b"\n")
-    (capsule / "root.txt").write_text(root + "\n", encoding="ascii", newline="\n")
+        root = _merkle_root(digests).hex()
+        manifest = {
+            "format": MANIFEST_FORMAT,
+            "version": "1.0",
+            "hash_algorithm": "SHA-256",
+            "tree_algorithm": TREE_ALGORITHM,
+            "root": root,
+            "files": rows,
+            "claims_registry": "claims/registry.json" if claims_registry else None,
+        }
+        (staging / "manifest.json").write_bytes(_canonical_json(manifest) + b"\n")
+        (staging / "root.txt").write_text(root + "\n", encoding="ascii", newline="\n")
+        if capsule.exists():
+            raise FileExistsError(f"CAPSULE_ALREADY_EXISTS: {capsule}")
+        staging.rename(capsule)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
     return {
         "format": "VEC_BUILD_RESULT_V1",
         "status": "BUILT",
