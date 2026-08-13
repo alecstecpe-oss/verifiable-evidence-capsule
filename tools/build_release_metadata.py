@@ -39,7 +39,15 @@ def build_release_metadata(
     sdists = [path for path in distributions if path.name.endswith(".tar.gz")]
     if len(wheels) != 1 or len(sdists) != 1:
         raise ValueError("dist_dir must contain exactly one wheel and one source distribution")
+    expected_names = {
+        f"verifiable_evidence_capsule-{version}-py3-none-any.whl",
+        f"verifiable_evidence_capsule-{version}.tar.gz",
+    }
+    if {path.name for path in distributions} != expected_names:
+        raise ValueError("distribution filenames do not match the declared VEC version")
 
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise ValueError("output_dir must be absent or empty")
     output_dir.mkdir(parents=True, exist_ok=True)
     artifacts: list[dict[str, str | int]] = []
     copied: list[Path] = []

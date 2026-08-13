@@ -131,6 +131,8 @@ capsule/
 
 The normative format is [VEC specification v1](spec/VEC_SPEC_V1.md).
 
+VEC 0.2.0 keeps the VEC v1 capsule format unchanged and adds two optional profiles: an [ECV binding/replay profile](spec/VEC_ECV_PROFILE_V1.md) and an [unsigned in-toto Statement mapping](spec/VEC_IN_TOTO_PREDICATE_V1.md).
+
 ## Status model
 
 Integrity and claim adjudication are separate:
@@ -159,6 +161,56 @@ assert result["integrity"] == "VALID"
 
 Both CLI commands emit one ASCII-safe, machine-readable JSON object followed by LF. Unicode values remain lossless through JSON escapes even when the terminal uses a legacy encoding. Successful builds and valid verifications exit `0`; invalid capsules and command-input errors exit `2`.
 
+## Bind and replay an ECV result
+
+`VEC_ECV_PROFILE_V1` binds an ECV input, canonical result, and checker artifact as ordinary VEC evidence leaves. It then permits replay only with a caller-supplied external checker whose bytes exactly match the committed checker artifact.
+
+```bash
+vec ecv-profile receipt evidence \
+  --input ecv/input.json \
+  --result ecv/result.json \
+  --checker ecv/checker.pyz \
+  --checker-declared-version 0.2.0
+
+vec build evidence capsule
+
+vec ecv-profile verify \
+  --checker trusted/ecv-checker.pyz \
+  --expected-root "$TRUSTED_ROOT" \
+  capsule -- python {checker} {input}
+```
+
+The replay command is supplied by the caller, never loaded from the capsule. `{checker}` and `{input}` are mandatory whole-token placeholders. The external checker is copied to a temporary directory only after its bytes match the committed checker digest.
+
+`profile: VALID` and `replay: MATCH` mean that VEC integrity, receipt bindings, process exit, and exact result bytes all agree. The nested ECV verdict retains its own meaning: an honest `REFUTED_IN_DOMAIN` or `ABSTAIN_OUT_OF_DOMAIN` may be a valid replay.
+
+VEC does not sandbox the checker, infer natural-language equivalence, or make the producer trustworthy. Use OS isolation for code execution.
+
+## Export an unsigned in-toto Statement
+
+```bash
+vec export-intoto capsule --expected-root "$TRUSTED_ROOT" > vec.intoto.json
+```
+
+The command first verifies the capsule and maps every committed leaf plus the VEC root into an in-toto Statement v1. The output is **unsigned**: it is not a DSSE envelope, Sigstore bundle, transparency-log entry, or provenance attestation. A downstream workflow may authenticate those exact Statement bytes using its existing tooling.
+
+See the [interoperability map](docs/INTEROPERABILITY.md) for the honest relationship to BagIt, RO-Crate, in-toto, Sigstore, and ECV.
+
+## GitHub Action
+
+The repository root is a composite Action that requires an external root pin:
+
+```yaml
+- uses: alecstecpe-oss/verifiable-evidence-capsule@v0.2.0
+  with:
+    capsule: evidence/capsule
+    expected-root: ${{ vars.TRUSTED_VEC_ROOT }}
+    export-intoto: "true"
+    statement-path: artifacts/vec.intoto.json
+```
+
+The Action verifies byte integrity and can write the unsigned mapping. It does not sign the Statement or validate scientific truth.
+
 ## Security properties
 
 The verifier fails closed on, among other cases:
@@ -166,14 +218,14 @@ The verifier fails closed on, among other cases:
 - modified, missing, or undeclared files;
 - path traversal, absolute paths, Windows drive paths, and backslash paths;
 - symlinks, junctions, and other reparse points;
-- duplicate JSON object keys, integers longer than 640 decimal digits, and numbers outside the finite VEC v1 numeric domain;
+- duplicate JSON object keys, nesting deeper than 256 levels, integers longer than 640 decimal digits, and numbers outside the finite VEC v1 numeric domain;
 - unknown format versions or algorithms;
 - non-canonical file order, duplicate file paths, and non-contiguous indices;
 - altered or duplicate claim definitions;
 - claim sources outside the declared evidence leaves;
 - mismatch with an external root pin.
 
-VEC v0.1 does not impose resource quotas and does not defend against a process that mutates the filesystem concurrently with build or verification. The builder copies and hashes evidence as a stream into a sibling staging directory, then renames the completed capsule into place. It also refuses to place its output inside the evidence tree. Treat very large or actively changing untrusted trees accordingly.
+Beyond the explicit JSON integer and nesting ceilings, VEC v0.2 does not impose global byte, file-count, filesystem-depth, object-width, or string-length quotas. It also does not defend against a process that mutates the filesystem concurrently with build or verification. The builder copies and hashes evidence as a stream into a sibling staging directory, then renames the completed capsule into place. It also refuses to place its output inside the evidence tree. Treat very large or actively changing untrusted trees accordingly.
 
 ## Verify a published release
 
@@ -186,7 +238,7 @@ sha256sum -c SHA256SUMS.txt
 `VEC_RELEASE_STATEMENT_V1.json` binds the tag, commit, distribution digests, and committed example root. Releases from v0.1.1 onward are produced by the tag workflow with GitHub artifact attestations. With a recent GitHub CLI, verify an asset's build provenance with:
 
 ```bash
-gh attestation verify verifiable_evidence_capsule-0.1.1-py3-none-any.whl \
+gh attestation verify verifiable_evidence_capsule-0.2.0-py3-none-any.whl \
   --repo alecstecpe-oss/verifiable-evidence-capsule
 ```
 

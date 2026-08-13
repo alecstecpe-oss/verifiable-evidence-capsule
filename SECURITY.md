@@ -6,6 +6,7 @@ VEC is currently alpha software.
 
 | Version | Security fixes |
 |---|---|
+| 0.2.x | Yes |
 | 0.1.x | Yes |
 | Earlier | No |
 
@@ -29,7 +30,7 @@ Do not include secrets or personal data in the report. Please avoid publishing a
 
 ## Security boundary
 
-VEC v0.1 checks byte integrity, file inventory, path confinement, strict JSON, Merkle consistency, claim-registry integrity, and optional equality with an external root pin.
+VEC v0.2 checks byte integrity, file inventory, path confinement, strict JSON, Merkle consistency, claim-registry integrity, and optional equality with an external root pin. Its optional ECV profile additionally binds checker/input/result bytes and exact replay output.
 
 It does not provide:
 
@@ -39,5 +40,7 @@ It does not provide:
 - confidentiality;
 - total-byte, file-count, depth, or JSON-complexity quotas for hostile inputs;
 - protection against concurrent mutation of the capsule directory.
+- a sandbox for caller-selected ECV checkers;
+- signatures or authentication for exported in-toto Statements.
 
 Read [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before using VEC in a security-sensitive workflow.

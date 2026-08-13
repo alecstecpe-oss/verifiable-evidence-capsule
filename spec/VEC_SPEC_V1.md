@@ -51,6 +51,8 @@ A verifier MUST reject:
 
 VEC v1 integers contain at most 640 decimal digits, excluding an optional leading minus sign. Zero counts as one digit. Implementations MUST reject a larger integer token as invalid JSON for VEC purposes, even when their host language can represent it. Number tokens containing a fraction or exponent use finite IEEE 754 binary64 values. This numeric domain is part of claim-evaluation interoperability and is independent of host-language parser limits.
 
+The Python 0.2 reference implementation applies a 256-level resource ceiling to JSON arrays and objects before parsing. Implementations MAY use a different explicit resource ceiling; exceeding one is not evidence that any claim is false.
+
 The reference builder writes compact JSON with object keys sorted by Unicode code point, no insignificant whitespace, and one trailing LF. A verifier does not need to require that serialization. Integrity commits to the exact bytes of the claim registry.
 
 ## 5. Manifest

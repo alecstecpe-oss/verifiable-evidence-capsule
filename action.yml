@@ -1,0 +1,101 @@
+name: Verifiable Evidence Capsule
+
+description: Verify a VEC capsule with an external root and optionally export an unsigned in-toto Statement.
+
+inputs:
+  capsule:
+    description: Path to the capsule in the caller workspace.
+    required: true
+  expected-root:
+    description: Independently obtained 64-hex VEC root. Required to prevent wholesale replacement.
+    required: true
+  export-intoto:
+    description: Write an unsigned in-toto Statement when set to true.
+    required: false
+    default: "false"
+  statement-path:
+    description: Output path for the unsigned in-toto Statement.
+    required: false
+    default: vec.intoto.json
+  python-version:
+    description: Python version used for the reference verifier.
+    required: false
+    default: "3.12"
+  result-path:
+    description: Path written with the canonical VEC verification JSON.
+    required: false
+    default: vec-result.json
+
+outputs:
+  root:
+    description: Verified VEC root.
+    value: ${{ steps.verify.outputs.root }}
+  result-path:
+    description: Path containing the canonical VEC verification JSON.
+    value: ${{ steps.verify.outputs.result-path }}
+  statement-path:
+    description: Path written when export-intoto is true; otherwise empty.
+    value: ${{ steps.verify.outputs.statement-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install the pinned Action checkout
+      shell: bash
+      run: python -m pip install --disable-pip-version-check --no-deps "$GITHUB_ACTION_PATH"
+    - name: Verify capsule and optional mapping
+      id: verify
+      shell: bash
+      env:
+        VEC_CAPSULE: ${{ inputs.capsule }}
+        VEC_EXPECTED_ROOT: ${{ inputs.expected-root }}
+        VEC_EXPORT_INTOTO: ${{ inputs.export-intoto }}
+        VEC_RESULT_PATH: ${{ inputs.result-path }}
+        VEC_STATEMENT_PATH: ${{ inputs.statement-path }}
+      run: |
+        set -e
+        python - <<'PY'
+        import os
+
+        for name in ("VEC_RESULT_PATH", "VEC_STATEMENT_PATH"):
+            value = os.environ[name]
+            if not value or "\n" in value or "\r" in value:
+                raise SystemExit(f"{name.lower()} must be non-empty and contain no CR/LF")
+        PY
+        mkdir -p "$(dirname "$VEC_RESULT_PATH")"
+        python -m verifiable_evidence_capsule.cli verify \
+          --expected-root "$VEC_EXPECTED_ROOT" -- "$VEC_CAPSULE" > "$VEC_RESULT_PATH"
+        cat "$VEC_RESULT_PATH"
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        result_path = Path(os.environ["VEC_RESULT_PATH"])
+        result = json.loads(result_path.read_bytes())
+        if result.get("integrity") != "VALID":
+            raise SystemExit("VEC integrity is not VALID")
+        output = Path(os.environ["GITHUB_OUTPUT"])
+        with output.open("a", encoding="utf-8") as stream:
+            stream.write(f"root={result['root']}\n")
+            stream.write(f"result-path={result_path}\n")
+        PY
+        case "$VEC_EXPORT_INTOTO" in
+          true)
+            mkdir -p "$(dirname "$VEC_STATEMENT_PATH")"
+            python -m verifiable_evidence_capsule.cli export-intoto \
+              --expected-root "$VEC_EXPECTED_ROOT" -- "$VEC_CAPSULE" > "$VEC_STATEMENT_PATH"
+            printf 'statement-path=%s\n' "$VEC_STATEMENT_PATH" >> "$GITHUB_OUTPUT"
+            ;;
+          false)
+            printf 'statement-path=\n' >> "$GITHUB_OUTPUT"
+            ;;
+          *)
+            printf 'export-intoto must be true or false\n' >&2
+            exit 2
+            ;;
+        esac

@@ -40,6 +40,8 @@ For a behavior change or bug fix:
 3. run the full suite;
 4. add or update a negative fixture when the change affects verification or security.
 
+Changes to `VEC_ECV_PROFILE_V1` or the in-toto predicate require their own specification update and adversarial binding/replay tests. Do not silently widen `VEC_MANIFEST_V1`.
+
 Tests should exercise public behavior rather than internal call counts. Security tests should build a self-consistent malicious capsule when an earlier integrity layer would otherwise mask the condition under test.
 
 ## Claims and documentation
@@ -49,6 +51,8 @@ Use the same epistemic boundary as the verifier:
 - `VALID` is byte-level and structural integrity;
 - `SUPPORTED` is a predicate result over included JSON;
 - neither status proves factual truth, authorship, or scientific validity.
+- `profile: VALID` proves binding and replay agreement, not that an ECV claim is verified;
+- an unsigned in-toto Statement is a mapping artifact, not an authenticated attestation.
 
 Documentation and pull-request descriptions must not broaden those meanings.
 
