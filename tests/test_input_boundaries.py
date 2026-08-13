@@ -5,7 +5,11 @@ from pathlib import Path
 import pytest
 
 from verifiable_evidence_capsule import build_capsule, verify_capsule
-from verifiable_evidence_capsule.core import MAX_JSON_INTEGER_DIGITS, _strict_json_loads
+from verifiable_evidence_capsule.core import (
+    MAX_JSON_INTEGER_DIGITS,
+    MAX_JSON_NESTING,
+    _strict_json_loads,
+)
 
 
 def test_non_string_external_root_fails_closed(tmp_path: Path) -> None:
@@ -54,6 +58,15 @@ def test_json_integer_limit_is_explicit_and_deterministic() -> None:
 
     assert _strict_json_loads(accepted) == int(accepted)
     with pytest.raises(ValueError, match="exceeds the VEC v1 limit"):
+        _strict_json_loads(rejected)
+
+
+def test_json_nesting_limit_is_explicit_and_deterministic() -> None:
+    accepted = "[" * MAX_JSON_NESTING + "0" + "]" * MAX_JSON_NESTING
+    rejected = "[" * (MAX_JSON_NESTING + 1) + "0" + "]" * (MAX_JSON_NESTING + 1)
+
+    assert _strict_json_loads(accepted)
+    with pytest.raises(ValueError, match="nesting exceeds the Python reference limit"):
         _strict_json_loads(rejected)
 
 

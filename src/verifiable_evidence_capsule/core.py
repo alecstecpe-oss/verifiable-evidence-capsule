@@ -36,6 +36,7 @@ CLAIM_OPERATORS = frozenset({"eq", "gte", "gt", "lte", "lt"})
 HEX_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 MAX_JSON_INTEGER_DIGITS = 640
 MAX_JSON_INTEGER_MAGNITUDE = 10**MAX_JSON_INTEGER_DIGITS
+MAX_JSON_NESTING = 256
 COPY_CHUNK_SIZE = 1024 * 1024
 
 
@@ -88,7 +89,33 @@ def _parse_bounded_int(value: str) -> int:
     return int(value)
 
 
+def _check_json_nesting(text: str) -> None:
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > MAX_JSON_NESTING:
+                raise ValueError(
+                    f"JSON nesting exceeds the Python reference limit of {MAX_JSON_NESTING} levels"
+                )
+        elif character in "]}":
+            depth -= 1
+
+
 def _strict_json_loads(text: str) -> Any:
+    _check_json_nesting(text)
     return json.loads(
         text,
         object_pairs_hook=_reject_duplicate_keys,

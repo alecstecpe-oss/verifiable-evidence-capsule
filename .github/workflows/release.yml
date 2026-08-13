@@ -50,6 +50,8 @@ jobs:
           test "$(.wheel-venv/bin/vec --version)" = "vec ${GITHUB_REF_NAME#v}"
           ROOT=$(tr -d '\r\n' < examples/trusted-root.txt)
           .wheel-venv/bin/vec verify examples/minimal-valid --expected-root "$ROOT"
+          .wheel-venv/bin/vec export-intoto examples/minimal-valid --expected-root "$ROOT" > vec.intoto.json
+          python -c 'import json; s=json.load(open("vec.intoto.json", encoding="ascii")); assert s["predicate"]["integrity"] == "VALID"'
           set +e
           .wheel-venv/bin/vec verify examples/minimal-tampered
           STATUS=$?

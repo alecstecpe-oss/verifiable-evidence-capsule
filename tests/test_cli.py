@@ -214,11 +214,36 @@ def test_cli_json_output_handles_lone_surrogate(capsys) -> None:
     assert captured.out == '{"value":"\\ud800"}\n'
 
 
+def test_cli_subprocess_emits_platform_independent_lf_bytes(tmp_path: Path) -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "verifiable_evidence_capsule.cli",
+            "verify",
+            str(tmp_path / "missing"),
+        ],
+        cwd=Path(__file__).parents[1],
+        env={
+            **os.environ,
+            "PYTHONPATH": str(Path(__file__).parents[1] / "src"),
+        },
+        check=False,
+        capture_output=True,
+    )
+
+    assert completed.returncode == 2
+    assert completed.stderr == b""
+    assert completed.stdout.endswith(b"\n")
+    assert not completed.stdout.endswith(b"\r\n")
+    assert completed.stdout.count(b"\n") == 1
+
+
 def test_cli_version_matches_release() -> None:
     completed = _run("--version", cwd=Path.cwd())
 
     assert completed.returncode == 0
-    assert completed.stdout.strip() == "vec 0.1.1"
+    assert completed.stdout.strip() == "vec 0.2.0"
 
 
 def test_cli_argument_errors_are_machine_readable_json(tmp_path: Path) -> None:
@@ -230,3 +255,135 @@ def test_cli_argument_errors_are_machine_readable_json(tmp_path: Path) -> None:
     assert result["format"] == "VEC_COMMAND_ERROR_V1"
     assert result["error_code"] == "COMMAND_INPUT_ERROR"
     assert "required" in result["errors"][0]["message"]
+
+
+def test_cli_ecv_profile_receipt_and_replay(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    profile = evidence / "ecv"
+    profile.mkdir(parents=True)
+    document = {
+        "claim": {
+            "kind": "unique-solution",
+            "matrix": [["1"]],
+            "rhs": ["2"],
+            "solution": ["2"],
+        },
+        "domain": "rational-linear-system",
+        "spec": "ECV/1",
+    }
+    result = {
+        "claim_kind": "unique-solution",
+        "derived": {"solution": ["2"]},
+        "domain": "rational-linear-system",
+        "errors": [],
+        "format": "ECV_RESULT_V1",
+        "spec": "ECV/1",
+        "verdict": "EXACTLY_VERIFIED_IN_DOMAIN",
+    }
+    (profile / "input.json").write_bytes(
+        (json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+    )
+    (profile / "result.json").write_bytes(
+        (json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+    )
+    checker = profile / "checker.py"
+    checker.write_text(
+        "import json,sys\n"
+        f"RESULT={result!r}\n"
+        "sys.stdout.buffer.write((json.dumps(RESULT,ensure_ascii=True,sort_keys=True,"
+        "separators=(',',':'))+'\\n').encode('ascii'))\n",
+        encoding="ascii",
+        newline="\n",
+    )
+    receipt = _run(
+        "ecv-profile",
+        "receipt",
+        str(evidence),
+        "--input",
+        "ecv/input.json",
+        "--result",
+        "ecv/result.json",
+        "--checker",
+        "ecv/checker.py",
+        "--checker-declared-version",
+        "test-checker-1",
+        cwd=tmp_path,
+    )
+    capsule = tmp_path / "capsule"
+    built = _run("build", str(evidence), str(capsule), cwd=tmp_path)
+    root = json.loads(built.stdout)["root"]
+
+    replay = _run(
+        "ecv-profile",
+        "verify",
+        "--checker",
+        str(checker),
+        "--expected-root",
+        root,
+        str(capsule),
+        "--",
+        sys.executable,
+        "{checker}",
+        "{input}",
+        cwd=tmp_path,
+    )
+
+    assert receipt.returncode == 0
+    assert json.loads(receipt.stdout)["format"] == "VEC_ECV_PROFILE_V1"
+    assert replay.returncode == 0
+    assert json.loads(replay.stdout)["profile"] == "VALID"
+
+
+def test_cli_ecv_profile_invalid_replay_exits_two(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "payload.txt").write_text("no profile\n", encoding="ascii")
+    capsule = tmp_path / "capsule"
+    build = _run("build", str(evidence), str(capsule), cwd=tmp_path)
+    assert build.returncode == 0
+    checker = tmp_path / "checker.py"
+    checker.write_text("pass\n", encoding="ascii")
+
+    replay = _run(
+        "ecv-profile",
+        "verify",
+        "--checker",
+        str(checker),
+        str(capsule),
+        "--",
+        sys.executable,
+        "{checker}",
+        "{input}",
+        cwd=tmp_path,
+    )
+
+    assert replay.returncode == 2
+    result = json.loads(replay.stdout)
+    assert result["integrity"] == "VALID"
+    assert result["profile"] == "INVALID"
+
+
+def test_cli_exports_unsigned_intoto_statement_only_for_valid_capsule(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "payload.txt").write_text("bounded\n", encoding="ascii")
+    capsule = tmp_path / "capsule"
+    built = _run("build", str(evidence), str(capsule), cwd=tmp_path)
+    root = json.loads(built.stdout)["root"]
+
+    exported = _run(
+        "export-intoto",
+        str(capsule),
+        "--expected-root",
+        root,
+        cwd=tmp_path,
+    )
+    (capsule / "evidence" / "payload.txt").write_text("tampered\n", encoding="ascii")
+    blocked = _run("export-intoto", str(capsule), cwd=tmp_path)
+
+    assert exported.returncode == 0
+    statement = json.loads(exported.stdout)
+    assert statement["_type"] == "https://in-toto.io/Statement/v1"
+    assert statement["predicate"]["integrity"] == "VALID"
+    assert blocked.returncode == 2
+    assert json.loads(blocked.stdout)["status"] == "BLOCKED"

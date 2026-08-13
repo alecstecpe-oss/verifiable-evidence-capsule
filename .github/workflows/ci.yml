@@ -73,7 +73,11 @@ jobs:
           python -m venv .sdist-venv
           .sdist-venv/bin/python -m pip install -e "sdist-check[dev]"
           test -f sdist-check/spec/VEC_SPEC_V1.md
+          test -f sdist-check/spec/VEC_ECV_PROFILE_V1.md
+          test -f sdist-check/spec/VEC_IN_TOTO_PREDICATE_V1.md
           test -f sdist-check/docs/THREAT_MODEL.md
+          test -f sdist-check/docs/INTEROPERABILITY.md
+          test -f sdist-check/action.yml
           test -f sdist-check/examples/minimal-valid/manifest.json
           cd sdist-check
           ../.sdist-venv/bin/python -m pytest
@@ -86,9 +90,39 @@ jobs:
         run: |
           ROOT=$(tr -d '\r\n' < examples/trusted-root.txt)
           .wheel-venv/bin/vec verify examples/minimal-valid --expected-root "$ROOT"
+          .wheel-venv/bin/vec export-intoto examples/minimal-valid --expected-root "$ROOT" > vec.intoto.json
+          python -c 'import json; s=json.load(open("vec.intoto.json", encoding="ascii")); assert s["_type"] == "https://in-toto.io/Statement/v1"'
           if .wheel-venv/bin/vec verify examples/minimal-tampered; then
             echo "tampered fixture was accepted" >&2
             exit 1
           else
             test $? -eq 2
           fi
+
+  action:
+    name: Dogfood composite Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read independently committed example root
+        id: root
+        shell: bash
+        run: echo "value=$(tr -d '\r\n' < examples/trusted-root.txt)" >> "$GITHUB_OUTPUT"
+      - name: Verify example and export mapping
+        id: vec
+        uses: ./
+        with:
+          capsule: examples/minimal-valid
+          expected-root: ${{ steps.root.outputs.value }}
+          export-intoto: "true"
+          statement-path: action-output/vec.intoto.json
+      - name: Check Action outputs
+        env:
+          ROOT: ${{ steps.vec.outputs.root }}
+          EXPECTED: ${{ steps.root.outputs.value }}
+        run: |
+          test "$ROOT" = "$EXPECTED"
+          python -c 'import json; assert json.load(open("vec-result.json", encoding="ascii"))["integrity"] == "VALID"'
+          python -c 'import json; s=json.load(open("action-output/vec.intoto.json", encoding="ascii")); assert s["predicate"]["integrity"] == "VALID"'
