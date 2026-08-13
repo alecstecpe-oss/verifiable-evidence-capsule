@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# These bytes are inputs to committed digest/replay tests.
+examples/source/** -text
+examples/claims.json -text
+examples/trusted-root.txt -text
+examples/minimal-valid/** -text
+examples/minimal-tampered/** -text

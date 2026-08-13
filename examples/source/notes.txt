@@ -1,0 +1,2 @@
+This directory contains synthetic evidence for the VEC quickstart.
+It is a format example, not an empirical benchmark result.

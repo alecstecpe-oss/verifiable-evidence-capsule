@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Check formatting
+        run: ruff format --check src tests
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: pytest
+
+  package:
+    name: Build and install wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build distributions
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Test the source distribution
+        run: |
+          mkdir sdist-check
+          tar -xzf dist/*.tar.gz -C sdist-check --strip-components=1
+          python -m venv .sdist-venv
+          .sdist-venv/bin/python -m pip install -e "sdist-check[dev]"
+          test -f sdist-check/spec/VEC_SPEC_V1.md
+          test -f sdist-check/docs/THREAT_MODEL.md
+          test -f sdist-check/examples/minimal-valid/manifest.json
+          cd sdist-check
+          ../.sdist-venv/bin/python -m pytest
+      - name: Install wheel in a clean environment
+        run: |
+          python -m venv .wheel-venv
+          .wheel-venv/bin/python -m pip install dist/*.whl
+          .wheel-venv/bin/vec --version
+      - name: Replay committed fixtures from the wheel
+        run: |
+          ROOT=$(tr -d '\r\n' < examples/trusted-root.txt)
+          .wheel-venv/bin/vec verify examples/minimal-valid --expected-root "$ROOT"
+          if .wheel-venv/bin/vec verify examples/minimal-tampered; then
+            echo "tampered fixture was accepted" >&2
+            exit 1
+          else
+            test $? -eq 2
+          fi

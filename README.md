@@ -1,0 +1,194 @@
+# Verifiable Evidence Capsule
+
+[![CI](https://github.com/alecstecpe-oss/verifiable-evidence-capsule/actions/workflows/ci.yml/badge.svg)](https://github.com/alecstecpe-oss/verifiable-evidence-capsule/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+Verifiable Evidence Capsule (VEC) turns a directory of artifacts into a content-addressed capsule and verifies it offline. The runtime uses only the Python standard library.
+
+A result bundle often contains files, a few metrics, and a README that says the run passed. VEC replaces that informal check with a deterministic file table, a domain-separated Merkle root, an exact inventory, and optional machine-adjudicated claims.
+
+## Five-minute replay
+
+Install the local checkout:
+
+```bash
+python -m pip install -e .
+```
+
+Verify the committed example against a root supplied outside the capsule:
+
+```bash
+vec verify examples/minimal-valid \
+  --expected-root 0b7c37290d8693283dfa24b0205136248ba2a93555009fd53a0b6a63eca9a9b3
+```
+
+The command exits `0` and emits one JSON object. The example contains three claims:
+
+- `accuracy-floor` is `SUPPORTED` by the included JSON value;
+- `zero-failures` is `NOT_SUPPORTED` because the observed value is 2;
+- `missing-latency` is `BLOCKED` because the JSON Pointer does not resolve.
+
+Now verify the deliberately altered copy:
+
+```bash
+vec verify examples/minimal-tampered
+```
+
+It exits `2` with a stable diagnostic:
+
+```json
+{
+  "error_code": "EVIDENCE_BYTES_MISMATCH",
+  "integrity": "INVALID"
+}
+```
+
+The negative fixture differs only in `evidence/metrics.json`; its manifest and Merkle root remain unchanged.
+
+## Build a capsule
+
+Given this directory:
+
+```text
+evidence/
+├── metrics.json
+└── run.log
+```
+
+build a capsule with:
+
+```bash
+vec build evidence capsule
+```
+
+The builder returns `status: "BUILT"`, not `integrity: "VALID"`. Verification is a separate operation:
+
+```bash
+vec verify capsule
+```
+
+To adjudicate claims, provide a registry when building:
+
+```bash
+vec build evidence capsule --claims claims.json
+```
+
+A claim is a bounded predicate over one JSON value:
+
+```json
+[
+  {
+    "id": "accuracy-floor",
+    "statement": "Accuracy is at least 0.90 in this evidence file.",
+    "source": "metrics.json",
+    "pointer": "/accuracy",
+    "operator": "gte",
+    "expected": 0.9
+  }
+]
+```
+
+VEC v1 supports `eq`, `gt`, `gte`, `lt`, and `lte`. Ordered comparisons accept JSON numbers only. `eq` is type-aware, so JSON `true` is not equal to JSON `1`.
+
+## What `VALID` means
+
+A `VALID` verification result establishes that, at verification time:
+
+- every declared regular file exists and matches its size and SHA-256 digest;
+- the domain-separated leaf hashes and Merkle root recompute correctly;
+- `root.txt` and `manifest.json` agree with the recomputed root;
+- the capsule contains no undeclared regular files;
+- paths are confined to the capsule and the tree contains no symlinks or reparse points;
+- the manifest and claim registry satisfy the VEC v1 contract;
+- each claim result was derived from a declared JSON evidence leaf.
+
+With `--expected-root`, `VALID` also establishes equality with that external root value.
+
+## What `VALID` does not mean
+
+VEC does not prove that evidence is true, that a benchmark was well designed, or that an author is who they claim to be. It does not add signatures, timestamps, or a public-key trust model.
+
+Without an independently trusted `--expected-root`, a verifier establishes internal self-consistency. An attacker who can replace the entire capsule can also recompute its manifest and internal root. Publish or obtain the expected root through a separate trusted channel, such as a signed release, signed tag, transparency log, or authenticated registry.
+
+`SUPPORTED` has an equally narrow meaning: the declared predicate evaluates to true against the included bytes. A fabricated metric can support a predicate about that fabricated metric. Claim adjudication is not scientific validation.
+
+See [the threat model](docs/THREAT_MODEL.md) for the full boundary.
+
+## Capsule layout
+
+```text
+capsule/
+├── evidence/
+│   └── ...
+├── claims/
+│   └── registry.json      # optional, included as a Merkle leaf
+├── manifest.json          # file table and declared root
+└── root.txt               # internal root copy
+```
+
+`manifest.json` and `root.txt` are control files, not Merkle leaves. Every evidence file and the optional claim registry are leaves. The verifier rejects any other regular file.
+
+The normative format is [VEC specification v1](spec/VEC_SPEC_V1.md).
+
+## Status model
+
+Integrity and claim adjudication are separate:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `integrity` | `VALID` | The capsule passed all structural and byte-level checks. |
+| `integrity` | `INVALID` | At least one fail-closed verification check failed. |
+| claim `status` | `SUPPORTED` | The bounded predicate evaluated to true. |
+| claim `status` | `NOT_SUPPORTED` | The bounded predicate evaluated to false. |
+| claim `status` | `BLOCKED` | The predicate could not be evaluated, for example because its JSON Pointer was absent. |
+
+A capsule may be `VALID` while one or more claims are `NOT_SUPPORTED` or `BLOCKED`. That behavior is intentional: honest negative evidence does not corrupt the capsule.
+
+## Python API
+
+```python
+from verifiable_evidence_capsule import build_capsule, verify_capsule
+
+built = build_capsule("evidence", "capsule")
+assert built["status"] == "BUILT"
+
+result = verify_capsule("capsule", expected_root=built["root"])
+assert result["integrity"] == "VALID"
+```
+
+Both CLI commands emit machine-readable JSON. Successful builds and valid verifications exit `0`; invalid capsules and command-input errors exit `2`.
+
+## Security properties
+
+The verifier fails closed on, among other cases:
+
+- modified, missing, or undeclared files;
+- path traversal, absolute paths, Windows drive paths, and backslash paths;
+- symlinks, junctions, and other reparse points;
+- duplicate JSON object keys and numbers outside the finite VEC v1 numeric domain;
+- unknown format versions or algorithms;
+- non-canonical file order, duplicate file paths, and non-contiguous indices;
+- altered or duplicate claim definitions;
+- claim sources outside the declared evidence leaves;
+- mismatch with an external root pin.
+
+VEC v0.1 does not impose resource quotas and does not defend against a process that mutates the filesystem concurrently with build or verification. The builder also refuses to place its output inside the evidence tree. Treat very large or actively changing untrusted trees accordingly.
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+ruff format --check src tests
+ruff check src tests
+pytest
+python -m build
+```
+
+The suite includes positive replay, deliberate byte tampering, wholesale replacement with an external pin, strict-JSON attacks, path traversal, claim-registry mutation, and symlink/reparse checks. Symlink creation may be skipped when the Windows account lacks the required privilege; the same tests execute on Linux and macOS CI.
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) before opening a pull request or reporting a vulnerability.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

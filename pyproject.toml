@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=77,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verifiable-evidence-capsule"
+version = "0.1.0"
+description = "Offline, tamper-evident evidence capsules with deterministic claim adjudication"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+  { name = "Alecs Amorim", email = "275067713+alecstecpe-oss@users.noreply.github.com" },
+]
+keywords = [
+  "evidence",
+  "merkle-tree",
+  "offline-verification",
+  "reproducible-research",
+  "tamper-evident",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Security :: Cryptography",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "pytest>=8",
+  "ruff>=0.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/alecstecpe-oss/verifiable-evidence-capsule"
+Documentation = "https://github.com/alecstecpe-oss/verifiable-evidence-capsule#readme"
+Issues = "https://github.com/alecstecpe-oss/verifiable-evidence-capsule/issues"
+Source = "https://github.com/alecstecpe-oss/verifiable-evidence-capsule"
+
+[project.scripts]
+vec = "verifiable_evidence_capsule.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

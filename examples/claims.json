@@ -1,0 +1,26 @@
+[
+  {
+    "id": "accuracy-floor",
+    "statement": "Accuracy is at least 0.90 in this synthetic evidence file.",
+    "source": "metrics.json",
+    "pointer": "/accuracy",
+    "operator": "gte",
+    "expected": 0.9
+  },
+  {
+    "id": "zero-failures",
+    "statement": "No cases failed in this synthetic evidence file.",
+    "source": "metrics.json",
+    "pointer": "/failed_cases",
+    "operator": "eq",
+    "expected": 0
+  },
+  {
+    "id": "missing-latency",
+    "statement": "Median latency is at most 10 ms.",
+    "source": "metrics.json",
+    "pointer": "/latency_ms_p50",
+    "operator": "lte",
+    "expected": 10
+  }
+]
