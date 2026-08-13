@@ -6,11 +6,17 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .core import _strict_json_loads, build_capsule, verify_capsule
 
 
+class _MachineReadableArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise ValueError(f"invalid command arguments: {message}")
+
+
 def _json_output(value: Any) -> None:
-    print(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    print(json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")))
 
 
 def _load_claims(path: Path | None) -> list[dict[str, Any]]:
@@ -23,11 +29,11 @@ def _load_claims(path: Path | None) -> list[dict[str, Any]]:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _MachineReadableArgumentParser(
         prog="vec",
         description="Build and verify deterministic evidence capsules.",
     )
-    parser.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     build = commands.add_parser("build", help="build a capsule from an evidence directory")
@@ -42,8 +48,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    arguments = _parser().parse_args(argv)
     try:
+        arguments = _parser().parse_args(argv)
         if arguments.command == "build":
             result = build_capsule(
                 arguments.evidence,

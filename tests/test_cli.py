@@ -7,10 +7,15 @@ import sys
 from pathlib import Path
 
 
-def _run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+def _run(
+    *args: str,
+    cwd: Path,
+    environment_overrides: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     source = str(Path(__file__).parents[1] / "src")
     environment["PYTHONPATH"] = source + os.pathsep + environment.get("PYTHONPATH", "")
+    environment.update(environment_overrides or {})
     return subprocess.run(
         [sys.executable, "-m", "verifiable_evidence_capsule.cli", *args],
         cwd=cwd,
@@ -127,3 +132,101 @@ def test_cli_rejects_non_string_claim_operator_without_traceback(tmp_path: Path)
     assert "UNSUPPORTED_CLAIM_OPERATOR" in result["errors"][0]["message"]
     assert "Traceback" not in built.stderr
     assert not capsule.exists()
+
+
+def test_cli_json_output_is_ascii_safe_under_cp1252(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "unicode.json").write_text('{"value":"🔒"}\n', encoding="utf-8")
+    claims = tmp_path / "claims.json"
+    claims.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "unicode-value",
+                    "statement": "The value is the lock emoji.",
+                    "source": "unicode.json",
+                    "pointer": "/value",
+                    "operator": "eq",
+                    "expected": "🔒",
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    capsule = tmp_path / "capsule"
+    cp1252 = {"PYTHONIOENCODING": "cp1252:strict"}
+
+    built = _run(
+        "build",
+        str(evidence),
+        str(capsule),
+        "--claims",
+        str(claims),
+        cwd=tmp_path,
+        environment_overrides=cp1252,
+    )
+    verified = _run(
+        "verify",
+        str(capsule),
+        cwd=tmp_path,
+        environment_overrides=cp1252,
+    )
+
+    assert built.returncode == 0, built.stderr
+    assert verified.returncode == 0, verified.stderr
+    assert "Traceback" not in verified.stderr
+    assert "\\ud83d\\udd12" in verified.stdout
+    assert json.loads(verified.stdout)["claim_results"][0]["observed"] == "🔒"
+
+
+def test_cli_invalid_unicode_path_is_json_under_cp1252(tmp_path: Path) -> None:
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "payload.txt").write_text("bounded\n", encoding="utf-8")
+    capsule = tmp_path / "capsule"
+    assert _run("build", str(evidence), str(capsule), cwd=tmp_path).returncode == 0
+    extra_name = "não-declarado-🔒.txt"
+    (capsule / extra_name).write_text("extra\n", encoding="utf-8")
+
+    verified = _run(
+        "verify",
+        str(capsule),
+        cwd=tmp_path,
+        environment_overrides={"PYTHONIOENCODING": "cp1252:strict"},
+    )
+
+    assert verified.returncode == 2
+    assert "Traceback" not in verified.stderr
+    result = json.loads(verified.stdout)
+    assert result["error_code"] == "UNDECLARED_FILE"
+    assert result["errors"][0]["path"] == extra_name
+
+
+def test_cli_json_output_handles_lone_surrogate(capsys) -> None:
+    from verifiable_evidence_capsule.cli import _json_output
+
+    _json_output({"value": "\ud800"})
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert captured.out == '{"value":"\\ud800"}\n'
+
+
+def test_cli_version_matches_release() -> None:
+    completed = _run("--version", cwd=Path.cwd())
+
+    assert completed.returncode == 0
+    assert completed.stdout.strip() == "vec 0.1.1"
+
+
+def test_cli_argument_errors_are_machine_readable_json(tmp_path: Path) -> None:
+    completed = _run("verify", cwd=tmp_path)
+
+    assert completed.returncode == 2
+    assert completed.stderr == ""
+    result = json.loads(completed.stdout)
+    assert result["format"] == "VEC_COMMAND_ERROR_V1"
+    assert result["error_code"] == "COMMAND_INPUT_ERROR"
+    assert "required" in result["errors"][0]["message"]

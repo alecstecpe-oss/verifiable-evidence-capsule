@@ -49,7 +49,7 @@ A verifier MUST reject:
 - a fractional or exponent-form number whose IEEE 754 binary64 conversion is not finite;
 - malformed UTF-8 or malformed JSON.
 
-VEC v1 uses arbitrary-precision JSON integers and finite IEEE 754 binary64 values for number tokens containing a fraction or exponent. This numeric domain is part of claim-evaluation interoperability.
+VEC v1 integers contain at most 640 decimal digits, excluding an optional leading minus sign. Zero counts as one digit. Implementations MUST reject a larger integer token as invalid JSON for VEC purposes, even when their host language can represent it. Number tokens containing a fraction or exponent use finite IEEE 754 binary64 values. This numeric domain is part of claim-evaluation interoperability and is independent of host-language parser limits.
 
 The reference builder writes compact JSON with object keys sorted by Unicode code point, no insignificant whitespace, and one trailing LF. A verifier does not need to require that serialization. Integrity commits to the exact bytes of the claim registry.
 
@@ -220,7 +220,7 @@ An implementation MAY return the first error rather than accumulate all errors.
 
 A verifier returns `integrity: "VALID"` only after every structural and byte-level check succeeds. Any format, inventory, path, byte, digest, root, or external-pin error returns `integrity: "INVALID"`.
 
-The reference CLI exits `0` for a valid verification and `2` for an invalid capsule or invalid command input.
+The reference CLI emits one ASCII-safe JSON object followed by LF. Non-ASCII strings are represented with JSON Unicode escapes so terminal encodings do not affect the protocol. It exits `0` for a valid verification and `2` for an invalid capsule or invalid command input.
 
 ## 14. Security limits
 

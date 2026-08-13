@@ -157,7 +157,7 @@ result = verify_capsule("capsule", expected_root=built["root"])
 assert result["integrity"] == "VALID"
 ```
 
-Both CLI commands emit machine-readable JSON. Successful builds and valid verifications exit `0`; invalid capsules and command-input errors exit `2`.
+Both CLI commands emit one ASCII-safe, machine-readable JSON object followed by LF. Unicode values remain lossless through JSON escapes even when the terminal uses a legacy encoding. Successful builds and valid verifications exit `0`; invalid capsules and command-input errors exit `2`.
 
 ## Security properties
 
@@ -166,21 +166,38 @@ The verifier fails closed on, among other cases:
 - modified, missing, or undeclared files;
 - path traversal, absolute paths, Windows drive paths, and backslash paths;
 - symlinks, junctions, and other reparse points;
-- duplicate JSON object keys and numbers outside the finite VEC v1 numeric domain;
+- duplicate JSON object keys, integers longer than 640 decimal digits, and numbers outside the finite VEC v1 numeric domain;
 - unknown format versions or algorithms;
 - non-canonical file order, duplicate file paths, and non-contiguous indices;
 - altered or duplicate claim definitions;
 - claim sources outside the declared evidence leaves;
 - mismatch with an external root pin.
 
-VEC v0.1 does not impose resource quotas and does not defend against a process that mutates the filesystem concurrently with build or verification. The builder also refuses to place its output inside the evidence tree. Treat very large or actively changing untrusted trees accordingly.
+VEC v0.1 does not impose resource quotas and does not defend against a process that mutates the filesystem concurrently with build or verification. The builder copies and hashes evidence as a stream into a sibling staging directory, then renames the completed capsule into place. It also refuses to place its output inside the evidence tree. Treat very large or actively changing untrusted trees accordingly.
+
+## Verify a published release
+
+Download all assets from one release into the same directory, then verify the basename-only checksum file:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+`VEC_RELEASE_STATEMENT_V1.json` binds the tag, commit, distribution digests, and committed example root. Releases from v0.1.1 onward are produced by the tag workflow with GitHub artifact attestations. With a recent GitHub CLI, verify an asset's build provenance with:
+
+```bash
+gh attestation verify verifiable_evidence_capsule-0.1.1-py3-none-any.whl \
+  --repo alecstecpe-oss/verifiable-evidence-capsule
+```
+
+Checksum agreement proves equality with the published checksum list. The attestation additionally verifies the GitHub Actions build identity. Neither property establishes that evidence inside a capsule is factually true.
 
 ## Development
 
 ```bash
 python -m pip install -e ".[dev]"
-ruff format --check src tests
-ruff check src tests
+ruff format --check src tests tools
+ruff check src tests tools
 pytest
 python -m build
 ```

@@ -15,6 +15,8 @@ Use GitHub's private vulnerability reporting page:
 
 <https://github.com/alecstecpe-oss/verifiable-evidence-capsule/security/advisories/new>
 
+If GitHub does not show the private report form, open a public issue containing no vulnerability details and ask the maintainer to establish a private channel.
+
 Include:
 
 - the VEC and Python versions;
@@ -35,7 +37,7 @@ It does not provide:
 - trusted timestamps;
 - proof that evidence is factually or scientifically valid;
 - confidentiality;
-- resource quotas for hostile large inputs;
+- total-byte, file-count, depth, or JSON-complexity quotas for hostile inputs;
 - protection against concurrent mutation of the capsule directory.
 
 Read [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before using VEC in a security-sensitive workflow.

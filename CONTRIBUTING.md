@@ -25,8 +25,8 @@ python -m pip install -e ".[dev]"
 Run the local gates:
 
 ```bash
-ruff format --check src tests
-ruff check src tests
+ruff format --check src tests tools
+ruff check src tests tools
 pytest
 python -m build
 ```
