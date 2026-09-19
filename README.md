@@ -1,12 +1,40 @@
-# Verifiable Evidence Capsule
+<p align="center">
+  <img src="https://raw.githubusercontent.com/alecstecpe-oss/verifiable-evidence-capsule/main/docs/assets/vec-gothic-banner.png" alt="VEC v1 technical flow: declared files become domain-separated SHA-256 leaves, a Merkle root, and an optional external-root comparison" width="100%">
+</p>
 
-[![CI](https://github.com/alecstecpe-oss/verifiable-evidence-capsule/actions/workflows/ci.yml/badge.svg)](https://github.com/alecstecpe-oss/verifiable-evidence-capsule/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<h1 align="center">Verifiable Evidence Capsule</h1>
+
+<p align="center">
+  <strong>Seal the bytes. Pin the root. Replay the evidence.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/alecstecpe-oss/verifiable-evidence-capsule/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/alecstecpe-oss/verifiable-evidence-capsule/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&amp;labelColor=09090b&amp;color=f97316"></a>
+  <a href="https://github.com/alecstecpe-oss/verifiable-evidence-capsule/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/alecstecpe-oss/verifiable-evidence-capsule?style=flat-square&amp;label=release&amp;labelColor=09090b&amp;color=f97316"></a>
+  <a href="https://www.python.org/"><img alt="Python 3.10 or newer" src="https://img.shields.io/badge/Python-3.10%2B-f97316?style=flat-square&amp;labelColor=09090b&amp;logo=python&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f97316?style=flat-square&amp;labelColor=09090b"></a>
+</p>
+
+<p align="center">
+  <a href="spec/VEC_SPEC_V1.md">Specification</a> &middot;
+  <a href="docs/THREAT_MODEL.md">Threat model</a> &middot;
+  <a href="https://github.com/alecstecpe-oss/exact-claim-verifier">Companion ECV</a>
+</p>
+
+---
 
 Verifiable Evidence Capsule (VEC) turns a directory of artifacts into a content-addressed capsule and verifies it offline. The runtime uses only the Python standard library.
 
 A result bundle often contains files, a few metrics, and a README that says the run passed. VEC replaces that informal check with a deterministic file table, a domain-separated Merkle root, an exact inventory, and optional machine-adjudicated claims.
+
+> [!IMPORTANT]
+> **Integrity is not truth.** `VALID` means that the declared structure and bytes replay exactly under VEC v1. It does not certify that the evidence is factually true, scientifically sufficient, or honestly produced.
+
+## The seal at a glance
+
+| Seal the artifact | Replay offline | Keep authority bounded |
+|---|---|---|
+| SHA-256 file inventory plus a domain-separated Merkle root. | Deterministic verifier with no runtime dependency outside the Python standard library. | Integrity and claim adjudication remain separate: `VALID` can coexist with `NOT_SUPPORTED` or `BLOCKED`. |
 
 ## Five-minute replay
 

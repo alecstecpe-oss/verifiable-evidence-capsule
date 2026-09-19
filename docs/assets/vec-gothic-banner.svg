@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">Verifiable Evidence Capsule technical overview</title>
+  <desc id="desc">A flat black, ivory, and orange social card showing declared evidence bytes becoming SHA-256 content and leaf digests, then a domain-separated Merkle root compared with an external root pin.</desc>
+  <style>
+    .display { font-family: "Arial Narrow", "Bahnschrift Condensed", "Segoe UI", sans-serif; font-weight: 800; letter-spacing: 1px; }
+    .sans { font-family: "Segoe UI", Arial, sans-serif; }
+    .mono { font-family: "Cascadia Mono", Consolas, monospace; }
+    .label { font-family: "Segoe UI", Arial, sans-serif; font-size: 16px; font-weight: 700; letter-spacing: 2.5px; }
+    .small { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; }
+    .code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 15px; }
+  </style>
+
+  <rect width="1600" height="900" fill="#080808"/>
+  <circle cx="1460" cy="-10" r="350" fill="#f36b16"/>
+  <path d="M0 0H1600V900H0Z" fill="none" stroke="#27231f" stroke-width="2"/>
+  <path d="M58 44H250M44 58V178M1350 856H1542M1556 722V842" fill="none" stroke="#f2eee6" stroke-width="4"/>
+  <path d="M44 202V240M1556 660V698" fill="none" stroke="#f36b16" stroke-width="4"/>
+
+  <g transform="translate(78 74)">
+    <text class="label" x="0" y="0" fill="#f36b16">VEC SPECIFICATION V1 · OFFLINE REFERENCE IMPLEMENTATION</text>
+    <text class="display" x="0" y="94" fill="#f2eee6" font-size="72">VERIFIABLE EVIDENCE CAPSULE</text>
+    <text class="sans" x="3" y="142" fill="#bfb8ad" font-size="24">Deterministic offline integrity for a finite set of declared regular files.</text>
+  </g>
+
+  <g transform="translate(80 270)">
+    <text class="label" x="0" y="0" fill="#f36b16">01 · DECLARED LEAVES</text>
+    <rect x="0" y="28" width="315" height="368" rx="3" fill="#11100f" stroke="#4a433c" stroke-width="2"/>
+    <g transform="translate(24 58)">
+      <path d="M0 0H267V68H0Z" fill="#080808" stroke="#73695f"/>
+      <path d="M0 82H267V150H0Z" fill="#080808" stroke="#73695f"/>
+      <path d="M0 164H267V246H0Z" fill="#080808" stroke="#73695f"/>
+      <rect x="0" y="0" width="7" height="68" fill="#f36b16"/>
+      <rect x="0" y="82" width="7" height="68" fill="#f36b16"/>
+      <rect x="0" y="164" width="7" height="82" fill="#f36b16"/>
+      <text class="mono" x="22" y="29" fill="#f2eee6" font-size="17">evidence/run.json</text>
+      <text class="small" x="22" y="52" fill="#918980">exact file bytes</text>
+      <text class="mono" x="22" y="111" fill="#f2eee6" font-size="17">evidence/log.txt</text>
+      <text class="small" x="22" y="134" fill="#918980">exact file bytes</text>
+      <text class="mono" x="22" y="193" fill="#f2eee6" font-size="17">claims/registry.json</text>
+      <text class="small" x="22" y="218" fill="#918980">optional · also a Merkle leaf</text>
+    </g>
+    <text class="small" x="24" y="340" fill="#bfb8ad">Sorted by path · exact inventory</text>
+    <text class="small" x="24" y="368" fill="#bfb8ad">No links or undeclared regular files</text>
+  </g>
+
+  <path d="M414 480H464" fill="none" stroke="#f36b16" stroke-width="3"/>
+  <path d="M454 470L466 480L454 490" fill="none" stroke="#f36b16" stroke-width="3"/>
+
+  <g transform="translate(490 270)">
+    <text class="label" x="0" y="0" fill="#f36b16">02 · DOMAIN-SEPARATED SHA-256</text>
+    <rect x="0" y="28" width="430" height="368" rx="3" fill="#11100f" stroke="#4a433c" stroke-width="2"/>
+    <text class="label" x="24" y="72" fill="#f2eee6">CONTENT DIGEST</text>
+    <text class="mono" x="24" y="108" fill="#f36b16" font-size="17">SHA256(exact_file_bytes)</text>
+    <path d="M24 132H406" stroke="#3a3530"/>
+    <text class="label" x="24" y="170" fill="#f2eee6">LEAF i</text>
+    <text class="code" x="24" y="204" fill="#bfb8ad">SHA256(0x00</text>
+    <text class="code" x="49" y="230" fill="#bfb8ad">|| uint32_be(i)</text>
+    <text class="code" x="49" y="256" fill="#bfb8ad">|| uint32_be(len(UTF8(path)))</text>
+    <text class="code" x="49" y="282" fill="#bfb8ad">|| UTF8(path) || uint64_be(size)</text>
+    <text class="code" x="49" y="308" fill="#bfb8ad">|| content_digest)</text>
+    <text class="small" x="24" y="350" fill="#918980">0x00 separates leaves from internal nodes.</text>
+  </g>
+
+  <path d="M938 480H974" fill="none" stroke="#f36b16" stroke-width="3"/>
+  <path d="M964 470L976 480L964 490" fill="none" stroke="#f36b16" stroke-width="3"/>
+
+  <g transform="translate(994 270)">
+    <text class="label" x="0" y="0" fill="#f36b16">03 · MERKLE ROOT</text>
+    <rect x="0" y="28" width="340" height="368" rx="3" fill="#11100f" stroke="#4a433c" stroke-width="2"/>
+    <g stroke="#73695f" stroke-width="2" fill="none">
+      <path d="M38 316L89 248M124 316L89 248M210 316L251 248M296 316L251 248"/>
+      <path d="M89 232L170 145M251 232L170 145"/>
+    </g>
+    <g fill="#080808" stroke="#f36b16" stroke-width="3">
+      <circle cx="38" cy="316" r="15"/><circle cx="124" cy="316" r="15"/>
+      <circle cx="210" cy="316" r="15"/><circle cx="296" cy="316" r="15" stroke-dasharray="4 4"/>
+      <circle cx="89" cy="232" r="17"/><circle cx="251" cy="232" r="17"/>
+      <circle cx="170" cy="145" r="24" fill="#f36b16"/>
+    </g>
+    <text class="mono" x="28" y="351" fill="#f2eee6">L0</text>
+    <text class="mono" x="114" y="351" fill="#f2eee6">L1</text>
+    <text class="mono" x="200" y="351" fill="#f2eee6">L2</text>
+    <text class="mono" x="276" y="351" fill="#918980">L2</text>
+    <text class="small" x="206" y="379" fill="#918980">duplicate last when odd</text>
+    <text class="mono" x="33" y="202" fill="#bfb8ad" font-size="13">P0</text>
+    <text class="mono" x="274" y="202" fill="#bfb8ad" font-size="13">P1</text>
+    <text class="mono" x="36" y="76" fill="#bfb8ad" font-size="12">parent = SHA256(0x01 || left || right)</text>
+    <text class="mono" x="117" y="105" fill="#f2eee6" font-size="14">recomputed root</text>
+  </g>
+
+  <g transform="translate(1360 270)">
+    <text class="label" x="0" y="0" fill="#080808">04 · COMPARE</text>
+    <rect x="0" y="28" width="160" height="368" rx="3" fill="#080808" stroke="#080808" stroke-width="2"/>
+    <text class="label" x="18" y="78" fill="#f2eee6">INTERNAL</text>
+    <text class="mono" x="18" y="112" fill="#f36b16">manifest</text>
+    <text class="mono" x="18" y="138" fill="#f36b16">root.txt</text>
+    <text class="display" x="18" y="190" fill="#f2eee6" font-size="35">MATCH</text>
+    <path d="M18 216H142" stroke="#554b43"/>
+    <text class="label" x="18" y="254" fill="#f2eee6">OPTIONAL</text>
+    <text class="small" x="18" y="284" fill="#bfb8ad">external</text>
+    <text class="small" x="18" y="307" fill="#bfb8ad">expected root</text>
+    <text class="small" x="18" y="346" fill="#f36b16">independent</text>
+    <text class="small" x="18" y="367" fill="#f36b16">trust channel</text>
+  </g>
+
+  <g transform="translate(80 742)">
+    <path d="M0 0H1440" stroke="#f36b16" stroke-width="3"/>
+    <text class="display" x="0" y="58" fill="#f36b16" font-size="34">VALID</text>
+    <text class="sans" x="150" y="57" fill="#f2eee6" font-size="22">VEC structure and exact bytes replay under the declared root.</text>
+    <text class="sans" x="0" y="104" fill="#918980" font-size="19">Not publisher identity · not a timestamp · not provenance · not real-world truth.</text>
+    <text class="mono" x="1440" y="104" fill="#918980" font-size="15" text-anchor="end">github.com/alecstecpe-oss/verifiable-evidence-capsule</text>
+  </g>
+</svg>
